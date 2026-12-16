@@ -11,7 +11,7 @@ use strata_primitives::bitcoin_bosd::Descriptor;
 use crate::{
     alpen::AlpenWallet,
     bitcoin::BitcoinWallet,
-    fees::{Gwei, resolve_eip1559_fees},
+    fees::{WeiPerGas, resolve_eip1559_fees},
     link::{OnchainObject, PrettyPrint},
     seed::Seed,
     settings::Settings,
@@ -34,13 +34,15 @@ pub struct WithdrawArgs {
     #[argh(option)]
     operator: Option<u32>,
 
-    /// maximum Alpen EIP-1559 fee per gas, in decimal gwei
+    /// override Alpen EIP-1559 maximum fee per gas, in decimal gwei; requires
+    /// --max-priority-fee-per-gas; both fees are estimated when omitted
     #[argh(option)]
-    max_fee_per_gas: Option<Gwei>,
+    max_fee_per_gas: Option<WeiPerGas>,
 
-    /// maximum Alpen EIP-1559 priority fee per gas, in decimal gwei
+    /// override Alpen EIP-1559 priority fee per gas, in decimal gwei; requires
+    /// --max-fee-per-gas; both fees are estimated when omitted
     #[argh(option)]
-    max_priority_fee_per_gas: Option<Gwei>,
+    max_priority_fee_per_gas: Option<WeiPerGas>,
 }
 
 pub async fn withdraw(

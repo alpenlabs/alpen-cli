@@ -75,8 +75,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        bitcoin::persist::set_data_dir, constants::SEED_LEN, recovery::DescriptorRecovery,
-        seed::Seed, settings::Settings,
+        bitcoin::{BitcoinWallet, persist::set_data_dir},
+        constants::SEED_LEN,
+        recovery::DescriptorRecovery,
+        seed::Seed,
+        settings::Settings,
     };
 
     use alpen_bitcoin_wallet::backend::{
@@ -262,6 +265,58 @@ mod tests {
         assert!(drain::drain(args, seed(), load_settings()).await.is_err());
         let args = SendArgs::from_args(&["alpen", "send"], &["bitcoin", "0", address]).unwrap();
         assert!(send::send(args, seed(), load_settings()).await.is_err());
+
+        // EIP-1559 options apply only to Alpen sends.
+        let args = SendArgs::from_args(
+            &["alpen", "send"],
+            &[
+                "--max-fee-per-gas",
+                "1",
+                "--max-priority-fee-per-gas",
+                "1",
+                "bitcoin",
+                "0",
+                address,
+            ],
+        )
+        .unwrap();
+        assert!(matches!(
+            send::send(args, seed(), load_settings()).await,
+            Err(DisplayedError::UserError(..))
+        ));
+
+        // Bitcoin fee rates apply only to Bitcoin sends.
+        let alpen_address = "0x0000000000000000000000000000000000000001";
+        let args = SendArgs::from_args(
+            &["alpen", "send"],
+            &["--fee-rate", "1", "alpen", "0", alpen_address],
+        )
+        .unwrap();
+        assert!(matches!(
+            send::send(args, seed(), load_settings()).await,
+            Err(DisplayedError::UserError(..))
+        ));
+
+        // Invalid withdrawal fee overrides must fail before deriving or persisting an address.
+        let next_external_index = || {
+            let settings = load_settings();
+            BitcoinWallet::new(
+                seed().bitcoin_wallet(settings.network),
+                settings.network,
+                settings.recovery_lookahead,
+                settings.bitcoin_backend,
+            )
+            .expect("Bitcoin wallet should load")
+            .next_derivation_index(KeychainKind::External)
+        };
+        let index_before = next_external_index();
+        let args =
+            WithdrawArgs::from_args(&["alpen", "withdraw"], &["--max-fee-per-gas", "1"]).unwrap();
+        assert!(matches!(
+            withdraw::withdraw(args, seed(), load_settings()).await,
+            Err(DisplayedError::UserError(..))
+        ));
+        assert_eq!(next_external_index(), index_before);
 
         let args = WithdrawArgs::from_args(&["alpen", "withdraw"], &[]).unwrap();
         let mut settings = load_settings();

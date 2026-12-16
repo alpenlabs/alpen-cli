@@ -4,45 +4,50 @@ use colored::Colorize;
 use std::str::FromStr;
 use strata_cli_common::errors::DisplayedError;
 
-const WEI_PER_GWEI: u128 = 1_000_000_000;
+const GWEI_DECIMAL_PLACES: usize = 9;
 
+/// A fee per gas parsed from decimal gwei and stored as wei.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Gwei(u128);
+pub(crate) struct WeiPerGas(u128);
 
-impl FromStr for Gwei {
+impl WeiPerGas {
+    /// Returns the fee per gas in wei.
+    pub(crate) fn wei(self) -> u128 {
+        self.0
+    }
+}
+
+impl FromStr for WeiPerGas {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         let (whole, fractional) = match value.split_once('.') {
             Some((whole, fractional)) if !whole.is_empty() && !fractional.is_empty() => {
-                if fractional.contains('.') {
-                    return Err("must be a decimal gwei value".to_owned());
-                }
                 (whole, fractional)
             }
             Some(_) => return Err("must be a decimal gwei value".to_owned()),
-            None => (value, ""),
+            None if !value.is_empty() => (value, ""),
+            None => return Err("must be a decimal gwei value".to_owned()),
         };
-        if fractional.len() > 9 {
+        if !whole.bytes().all(|byte| byte.is_ascii_digit())
+            || !fractional.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return Err("must be a non-negative decimal gwei value".to_owned());
+        }
+        if fractional.len() > GWEI_DECIMAL_PLACES {
             return Err("cannot have more than 9 decimal places".to_owned());
         }
 
-        let whole = whole
+        let mut wei = String::with_capacity(whole.len() + GWEI_DECIMAL_PLACES);
+        wei.push_str(whole);
+        wei.push_str(fractional);
+        for _ in fractional.len()..GWEI_DECIMAL_PLACES {
+            wei.push('0');
+        }
+
+        let wei = wei
             .parse::<u128>()
-            .map_err(|_| "must be a non-negative decimal gwei value".to_owned())?;
-        let fractional = if fractional.is_empty() {
-            0
-        } else {
-            fractional
-                .parse::<u128>()
-                .map_err(|_| "must be a non-negative decimal gwei value".to_owned())?
-                .checked_mul(10_u128.pow(9 - fractional.len() as u32))
-                .ok_or_else(|| "gwei value is too large".to_owned())?
-        };
-        let wei = whole
-            .checked_mul(WEI_PER_GWEI)
-            .and_then(|wei| wei.checked_add(fractional))
-            .ok_or_else(|| "gwei value is too large".to_owned())?;
+            .map_err(|_| "gwei value is too large".to_owned())?;
         Ok(Self(wei))
     }
 }
@@ -55,10 +60,12 @@ pub(crate) fn log_fee_rate(fr: &FeeRate) {
 }
 
 pub(crate) fn resolve_eip1559_fees(
-    max_fee_per_gas_gwei: Option<Gwei>,
-    max_priority_fee_per_gas_gwei: Option<Gwei>,
+    max_fee_per_gas: Option<WeiPerGas>,
+    max_priority_fee_per_gas: Option<WeiPerGas>,
 ) -> Result<Option<Eip1559Fees>, DisplayedError> {
-    let (max_fee, priority_fee) = match (max_fee_per_gas_gwei, max_priority_fee_per_gas_gwei) {
+    // Alloy's GasFiller estimates and replaces both EIP-1559 fees unless both are supplied.
+    // Reject partial overrides rather than silently discarding the user's value.
+    let (max_fee, priority_fee) = match (max_fee_per_gas, max_priority_fee_per_gas) {
         (None, None) => return Ok(None),
         (Some(max_fee), Some(priority_fee)) => (max_fee, priority_fee),
         _ => {
@@ -70,7 +77,7 @@ pub(crate) fn resolve_eip1559_fees(
         }
     };
 
-    if max_fee.0 == 0 {
+    if max_fee.wei() == 0 {
         return Err(DisplayedError::UserError(
             "--max-fee-per-gas must be greater than 0".to_owned(),
             Box::new(()),
@@ -84,8 +91,8 @@ pub(crate) fn resolve_eip1559_fees(
     }
 
     Ok(Some(Eip1559Fees {
-        max_fee_per_gas: max_fee.0,
-        max_priority_fee_per_gas: priority_fee.0,
+        max_fee_per_gas: max_fee.wei(),
+        max_priority_fee_per_gas: priority_fee.wei(),
     }))
 }
 
@@ -123,13 +130,28 @@ mod tests {
 
     #[test]
     fn parses_decimal_gwei_exactly() {
-        assert_eq!("3".parse::<Gwei>().unwrap(), Gwei(3_000_000_000));
-        assert_eq!("0.002".parse::<Gwei>().unwrap(), Gwei(2_000_000));
-        assert_eq!("0.000000001".parse::<Gwei>().unwrap(), Gwei(1));
+        assert_eq!("3".parse::<WeiPerGas>().unwrap(), WeiPerGas(3_000_000_000));
+        assert_eq!("0.002".parse::<WeiPerGas>().unwrap(), WeiPerGas(2_000_000));
+        assert_eq!("0.000000001".parse::<WeiPerGas>().unwrap(), WeiPerGas(1));
     }
 
     #[test]
     fn rejects_sub_wei_precision() {
-        assert!("0.0000000001".parse::<Gwei>().is_err());
+        assert!("0.0000000001".parse::<WeiPerGas>().is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_decimal_gwei() {
+        for value in ["", "1.", ".5", "-1", "+1", "1.2.3", "1.+5"] {
+            assert!(value.parse::<WeiPerGas>().is_err(), "accepted {value:?}");
+        }
+    }
+
+    #[test]
+    fn reports_oversized_gwei_value() {
+        let error = "9999999999999999999999999999999999999999"
+            .parse::<WeiPerGas>()
+            .unwrap_err();
+        assert_eq!(error, "gwei value is too large");
     }
 }

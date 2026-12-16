@@ -1,4 +1,4 @@
-use crate::fees::{Gwei, log_fee_rate, resolve_eip1559_fees};
+use crate::fees::{WeiPerGas, log_fee_rate, resolve_eip1559_fees};
 use alpen_bitcoin_wallet::transfer::build_transfer;
 use std::str::FromStr;
 
@@ -37,13 +37,15 @@ pub struct SendArgs {
     #[argh(option)]
     fee_rate: Option<u64>,
 
-    /// maximum Alpen EIP-1559 fee per gas, in decimal gwei
+    /// override Alpen EIP-1559 maximum fee per gas, in decimal gwei; requires
+    /// --max-priority-fee-per-gas; both fees are estimated when omitted
     #[argh(option)]
-    max_fee_per_gas: Option<Gwei>,
+    max_fee_per_gas: Option<WeiPerGas>,
 
-    /// maximum Alpen EIP-1559 priority fee per gas, in decimal gwei
+    /// override Alpen EIP-1559 priority fee per gas, in decimal gwei; requires
+    /// --max-fee-per-gas; both fees are estimated when omitted
     #[argh(option)]
-    max_priority_fee_per_gas: Option<Gwei>,
+    max_priority_fee_per_gas: Option<WeiPerGas>,
 }
 
 pub async fn send(args: SendArgs, seed: Seed, settings: Settings) -> Result<(), DisplayedError> {
