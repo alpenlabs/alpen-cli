@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "alpen-bitcoin-wallet"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "aes-gcm-siv",
  "alloy",
@@ -804,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "alpen-cli"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "aes-gcm-siv",
  "alloy",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "alpen-wallet"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "alloy",
  "alpen-primitives",
@@ -870,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "alpen-wallet-keys"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "aes-gcm-siv",
  "alloy",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "alpen-wallet-keystore"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "alpen-wallet-keys",
  "bip39",
